@@ -2,9 +2,11 @@
 # stand-in for the microphone: tests\e2e.ps1 <16 kHz mono wav> <language> <word it says>
 param([string]$Wav, [string]$Language, [string]$Word)
 $root = Split-Path $PSScriptRoot
-$dictate = "$root\scripts\dictate.ps1"
 $work = Join-Path ([IO.Path]::GetTempPath()) ('tinyasr e2e ' + [Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($work)
+Copy-Item "$root\scripts" $work -Recurse
+$dictate = "$work\scripts\dictate.py"
+$python = (Get-Command python.exe).Source
 $env:XDG_DATA_HOME = "$work\none"
 $env:E2E_WAV = (Resolve-Path $Wav).Path
 $script:failed = 0
@@ -13,10 +15,9 @@ function Check($Name, $Got, $Wanted) {
   if ("$Got" -eq "$Wanted") { Write-Host "ok   $Name" }
   else { Write-Host "FAIL ${Name}: got '$Got', wanted '$Wanted'"; $script:failed = 1 }
 }
-# The same command as hooks/register.ts, with pipes for its output as there.
-function Start-Script([string]$File, [string]$Arguments) {
-  $info = New-Object Diagnostics.ProcessStartInfo 'powershell.exe',
-    "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$File`" $Arguments"
+# With pipes for its output, as in Claude Code.
+function Start-Program([string]$File, [string]$Arguments) {
+  $info = New-Object Diagnostics.ProcessStartInfo $File, $Arguments
   $info.UseShellExecute = $false
   $info.CreateNoWindow = $true
   $info.RedirectStandardOutput = $true
@@ -24,15 +25,19 @@ function Start-Script([string]$File, [string]$Arguments) {
   $info.StandardOutputEncoding = [Text.Encoding]::UTF8
   [Diagnostics.Process]::Start($info)
 }
+# The same command as hooks/register.ts.
+function Start-Dictate([string]$Arguments) {
+  Start-Program $python "-I -X utf8 `"$dictate`" $Arguments"
+}
 function Start-Recording { # returns once the microphone is open
-  $job = Start-Script $dictate "record $Language"
+  $job = Start-Dictate "record $Language"
   $line = $job.StandardError.ReadLine()
   Check 'opens the microphone' $line 'recording'
   Start-Sleep -Milliseconds 500
   $job
 }
 function Stop-Recording($Job) {
-  (Start-Script $dictate 'stop').WaitForExit()
+  (Start-Dictate 'stop').WaitForExit()
   $errors = $Job.StandardError.ReadToEndAsync()
   $text = $Job.StandardOutput.ReadToEnd()
   $Job.WaitForExit()
@@ -41,38 +46,43 @@ function Stop-Recording($Job) {
 }
 function Get-Recorders {
   @(Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" |
-    Where-Object { $_.CommandLine -like '*record.py*voice.wav*' }).Count
+    Where-Object { $_.CommandLine -like '*dictate.py*record*' }).Count
 }
 
 try {
-  $job = Start-Script $dictate "record $Language"
+  $job = Start-Dictate "record $Language"
   $job.WaitForExit(); Check 'says it is not set up' $job.ExitCode 3
 
   # A space and an accent, as in many user names.
   $env:XDG_DATA_HOME = "$work\Jos$([char]0xE9) data"
-  $setup = Start-Script "$root\scripts\setup.ps1" ''
+  $setup = Start-Program 'powershell.exe' "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$root\scripts\setup.ps1`""
   $errors = $setup.StandardError.ReadToEndAsync()
   Write-Host $setup.StandardOutput.ReadToEnd() $errors.Result
   $setup.WaitForExit(); Check 'installs' $setup.ExitCode 0
   if ($setup.ExitCode -ne 0) { exit 1 }
 
-  # The real module was imported by setup.ps1; this one plays the file.
-  $site = "$env:XDG_DATA_HOME\claude-tinyasr\venv\Lib\site-packages"
-  [IO.File]::WriteAllText("$site\sounddevice.py", @'
-import os, wave
-class RawInputStream:
-    def __init__(self, samplerate, channels, dtype, callback):
-        self.callback = callback
-    def __enter__(self):
+  $python = "$env:XDG_DATA_HOME\claude-tinyasr\venv\Scripts\python.exe"
+
+  # Plays the file in place of the microphone.
+  [IO.File]::WriteAllText("$work\scripts\microphone.py", @'
+import ctypes, os, wave
+class Microphone:
+    def __init__(self):
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.CreateEventW.restype = ctypes.c_void_p
+        self.filled = kernel.CreateEventW(None, False, True, None)
         with wave.open(os.environ["E2E_WAV"]) as w:
-            sound = w.readframes(w.getnframes())
-        self.callback(bytes(len(sound)) if os.environ.get("E2E_MUTE") else sound, 0, None, None)
-    def __exit__(self, *_):
-        pass
+            self.sound = w.readframes(w.getnframes())
+        if os.environ.get("E2E_MUTE"):
+            self.sound = bytes(len(self.sound))
+    def read(self):
+        sound, self.sound = self.sound, b""
+        return sound
+    close = read
 '@)
 
   $job = Start-Recording
-  $second = Start-Script $dictate "record $Language"
+  $second = Start-Dictate "record $Language"
   $second.WaitForExit(); Check 'refuses a second recording' $second.ExitCode 5
   $text = Stop-Recording $job
   Check 'ends well' $job.ExitCode 0
@@ -90,13 +100,8 @@ class RawInputStream:
   Check 'closes the microphone when killed' (Get-Recorders) 0
 
   # What closing the terminal does: Claude Code goes, the script stays.
-  $claude = New-Object Diagnostics.ProcessStartInfo 'powershell.exe',
-    "-NoProfile -Command `"& powershell.exe -NoProfile -ExecutionPolicy Bypass -File '$dictate' record $Language`""
-  $claude.UseShellExecute = $false
-  $claude.CreateNoWindow = $true
-  $claude.RedirectStandardOutput = $true
-  $claude.RedirectStandardError = $true
-  $job = [Diagnostics.Process]::Start($claude)
+  $command = "& '$python' -I -X utf8 '$dictate' record $Language"
+  $job = Start-Program 'powershell.exe' "-NoProfile -Command `"$command`""
   Check 'opens the microphone' $job.StandardError.ReadLine() 'recording'
   Check 'is recording' ((Get-Recorders) -gt 0) $true
   $job.Kill(); Start-Sleep -Seconds 2

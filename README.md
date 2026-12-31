@@ -67,7 +67,7 @@ Then delete the model: `rm -r ~/.local/share/claude-tinyasr` (the same command w
 
 ## How it works
 
-`hooks/register.ts` is a Claude Code mod that listens for the key and writes the text in the prompt. `scripts/dictate.sh` records with `pw-record` on Linux and with `scripts/record.py` on a Mac; on Windows, `scripts/dictate.ps1` does the same with `scripts/record.py`. `scripts/transcribe.py` runs the model on the CPU. `scripts/setup.sh` downloads a fixed revision of the model and checks each file's SHA-256; `scripts/setup.ps1` does it on Windows from the same list.
+`hooks/register.ts` is a Claude Code mod that listens for the key and writes the text in the prompt. `scripts/dictate.sh` records with `pw-record` on Linux and with `scripts/record.py` on a Mac, and `scripts/transcribe.py` runs the model on the CPU. On Windows, `scripts/dictate.py` does both, with the system's own microphone functions. `scripts/setup.sh` downloads a fixed revision of the model and checks each file's SHA-256; `scripts/setup.ps1` does it on Windows from the same list.
 
 To work on it, run `claude --plugin-dir .` in this folder. `claude plugin test .` runs the tests of the mod, and `tests/e2e.sh <16 kHz mono wav> <language> <word it says>` runs the real scripts and model without a microphone (`tests\e2e.ps1` on Windows).
 
@@ -77,4 +77,4 @@ The code in this repository is under the [MIT license](LICENSE). It does not inc
 
 - [TinyASR](https://github.com/dkaraush/tinyasr), the original model and library: GPL-3.0-or-later.
 - [TinyASR for LiteRT](https://huggingface.co/litert-community/TinyASR), the version used here: listed as Apache-2.0.
-- [sounddevice](https://github.com/spatialaudio/python-sounddevice), used to record on Mac and Windows: MIT.
+- [sounddevice](https://github.com/spatialaudio/python-sounddevice), used to record on a Mac: MIT.

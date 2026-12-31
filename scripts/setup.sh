@@ -23,7 +23,7 @@ case "$(uname -s)" in
     # TinyASR's runtime has no packages for Intel Macs.
     [ "$(uname -m)" = arm64 ] || { echo "A Mac with an Apple chip is needed." >&2; exit 1; }
     needed="curl shasum"
-    packages+=("sounddevice==0.5.6") # also in setup.ps1
+    packages+=("sounddevice==0.5.6")
     ;;
   *) echo "Only Linux and macOS are supported." >&2; exit 1 ;;
 esac

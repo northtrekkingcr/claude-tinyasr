@@ -84,20 +84,36 @@ test('the shortcut comes from the options', { options: { shortcut: 'x' } }, asyn
   expect(text).toContain('Alt+X')
 })
 
-test('on Windows it runs the PowerShell script', async ($, on) => {
-  const argv: string[] = []
+// What the mod asks for when it starts on Windows, with or without TinyASR installed.
+const windows = (on: On, isInstalled: boolean) => {
   on('session.start', () => ({ cwd: '/work' }) as never)
   on('session.info', () => ({ value: { platform: 'windows' } }) as never)
   on('command.register', () => ({ value: undefined }) as never)
-  on('ui.status', () => ({ value: undefined }) as never)
-  on('process.run', (_, e) => {
-    argv.push(...e.argv)
-    return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
-  })
-  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' } as never)
-  await $.command.run(dictate('setup'))
-  expect(argv[0]).toBe('powershell.exe')
-  expect(argv[argv.length - 1]).toContain('scripts/setup.ps1')
+  on('env.get', (_, e) => ({ value: e.name === 'USERPROFILE' ? 'C:/Users/ana' : undefined }) as never)
+  on('fs.exists', () => ({ value: isInstalled }) as never)
+}
+const start = { surface: 'terminal', isInteractive: true, cwd: '/work' } as never
+
+test('on Windows it records without a shell', async ($, on) => {
+  const { seen, ended } = engine(on, 'Hola.\n', 0)
+  windows(on, true)
+  await $.session.start(start)
+  await $.command.run(dictate('es'))
+  await ended
+  const argv = seen.argv[0] ?? []
+  expect(argv.slice(-2)).toEqual(['record', 'es'])
+  expect(argv[argv.length - 3]).toContain('scripts/dictate.py')
+  expect(seen.fills).toEqual(['insert:Hola. '])
+})
+
+test('on Windows without TinyASR it says how to install it', async ($, on) => {
+  const { seen, ended } = engine(on, '', 0)
+  windows(on, false)
+  await $.session.start(start)
+  await $.command.run(dictate('es'))
+  await ended
+  expect(seen.argv).toEqual([])
+  expect(seen.toasts[0]).toContain('/dictate setup')
 })
 
 test('the second /dictate ends the recording', async ($, on) => {

@@ -42,17 +42,22 @@ type Shortcut = keyof typeof SHORTCUTS
 
 let shortcut: Shortcut = 'z'
 let isMac = false
-let isWindows = false
+// On Windows, the Python that setup installs; elsewhere empty.
+let python = ''
 
 const words = () => (language === 'es' ? spanish : english)
 // Not bash on Windows: there it can be the one of WSL, another system.
-const script = ($: EngineInterface, name: string, ...args: string[]) =>
-  isWindows
+const dictate = ($: EngineInterface, ...args: string[]) =>
+  python
+    ? [python, '-I', '-X', 'utf8', `${$.plugin.root}/scripts/dictate.py`, ...args]
+    : ['bash', `${$.plugin.root}/scripts/dictate.sh`, ...args]
+const setup = ($: EngineInterface) =>
+  python
     ? [
         'powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-        '-File', `${$.plugin.root}/scripts/${name}.ps1`, ...args,
+        '-File', `${$.plugin.root}/scripts/setup.ps1`,
       ]
-    : ['bash', `${$.plugin.root}/scripts/${name}.sh`, ...args]
+    : ['bash', `${$.plugin.root}/scripts/setup.sh`]
 const withKey = (text: string) => text.replace('{key}', shortcut.toUpperCase())
 const toShortcut = (value: unknown) =>
   (Object.keys(SHORTCUTS) as Shortcut[]).find(one => one === value)
@@ -66,7 +71,11 @@ const record = async ($: EngineInterface) => {
   let problem = ''
 
   try {
-    const child = $.process.spawn({ argv: script($, 'dictate', 'record', language) })
+    if (python && !(await $.fs.exists(python))) {
+      $.ui.toast(words().notReady)
+      return
+    }
+    const child = $.process.spawn({ argv: dictate($, 'record', language) })
     let step = await child.next()
     for (; !step.done; step = await child.next()) {
       const piece = step.value
@@ -81,7 +90,7 @@ const record = async ($: EngineInterface) => {
     if (code === 3) $.ui.toast(words().notReady)
     else if (code === 4) $.ui.toast(words().silence)
     else if (code === 5) $.ui.toast(words().busy)
-    else if (code === 6) $.ui.toast(isWindows ? words().noSoundWindows : words().noSound, { timeoutMs: 12_000 })
+    else if (code === 6) $.ui.toast(python ? words().noSoundWindows : words().noSound, { timeoutMs: 12_000 })
     else if (code !== 0) $.ui.toast(`${words().failed}: ${problem.trim().slice(-300)}`)
     else {
       const { isFilled } = await $.prompt.fill({ text: `${text.trim()} `, mode: 'insert' })
@@ -101,7 +110,7 @@ const stop = async ($: EngineInterface) => {
   $.ui.status(words().transcribing)
   let problem = ''
   try {
-    const { exitCode, stderr } = await $.process.run(script($, 'dictate', 'stop'))
+    const { exitCode, stderr } = await $.process.run(dictate($, 'stop'))
     if (exitCode !== 0) problem = stderr.trim().slice(-300) || `exit code ${exitCode}`
   } catch (error) {
     problem = String(error)
@@ -124,7 +133,7 @@ const install = async ($: EngineInterface) => {
   phase = 'installing'
   $.ui.status(words().installing)
   try {
-    const { exitCode, stderr } = await $.process.run(script($, 'setup'), { timeoutMs: 600_000 })
+    const { exitCode, stderr } = await $.process.run(setup($), { timeoutMs: 600_000 })
     return exitCode === 0 ? withKey(words().installed) : `${words().failed}: ${stderr.trim().slice(-600)}`
   } catch (error) {
     return `${words().failed}: ${String(error)}`
@@ -141,7 +150,10 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     const { platform } = await $.session.info()
     isMac = platform === 'macos'
-    isWindows = platform === 'windows'
+    if (platform === 'windows') {
+      const share = (await $.env.get('XDG_DATA_HOME')) || `${await $.env.get('USERPROFILE')}/.local/share`
+      python = `${share}/claude-tinyasr/venv/Scripts/python.exe`
+    }
     await $.command.register({
       name: 'dictate',
       aliases: ['dictar'],

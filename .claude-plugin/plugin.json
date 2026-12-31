@@ -34,7 +34,7 @@
     "shortcut": {
       "type": "string",
       "title": "Dictation shortcut",
-      "description": "The letter to press with Alt (Option on a Mac). Change it if another program already uses Alt+Z",
+      "description": "The letter to press with Alt (Option on a Mac). Change it if another program already uses Alt+Z, then restart Claude Code",
       "options": [
         "z",
         "x",

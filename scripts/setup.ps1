@@ -13,7 +13,7 @@ function Fail([string]$Message) {
 $share = if ($env:XDG_DATA_HOME) { $env:XDG_DATA_HOME } else { "$env:USERPROFILE\.local\share" }
 $data = "$share\claude-tinyasr"
 $python = "$data\venv\Scripts\python.exe"
-$packages = 'numpy>=2,<3', 'ai-edge-litert==2.5.0', 'sounddevice==0.5.6'
+$packages = 'numpy>=2,<3', 'ai-edge-litert==2.5.0'
 
 # The revision and checksums live in setup.sh, so that there is one list to review.
 $list = [IO.File]::ReadAllText("$PSScriptRoot\setup.sh")
@@ -72,7 +72,7 @@ foreach ($entry in $files) {
   Move-Item -LiteralPath "$target.part" -Destination $target -Force
 }
 
-& $python -c 'import numpy, ai_edge_litert.interpreter, sounddevice'
+& $python -c 'import numpy, ai_edge_litert.interpreter'
 if ($LASTEXITCODE -ne 0) {
   Fail 'The Python packages do not load. If a DLL is missing, install the Visual C++ Redistributable: https://aka.ms/vs/17/release/vc_redist.x64.exe'
 }
