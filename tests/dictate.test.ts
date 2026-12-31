@@ -76,3 +76,19 @@ test('a microphone without permission says where to allow it', async ($, on) => 
   await ended
   expect(seen.toasts[0]).toContain('Microphone')
 })
+
+const press = (key: string) => ({ component: 'Prompt', key, meta: true }) as never
+
+test('the shortcut comes from the options', { options: { shortcut: 'x' } }, async ($, on) => {
+  const { seen, ended } = engine(on, 'Hello.\n', 0)
+  await $.ui.key(press('x'))
+  await ended
+  expect(seen.argv).toEqual([['record', 'en']])
+})
+
+test('the old shortcut is free when another is chosen', { options: { shortcut: 'x' } }, async ($, on) => {
+  const { seen } = engine(on, 'Hello.\n', 0)
+  on('ui.key', () => ({}) as never)
+  await $.ui.key(press('z'))
+  expect(seen.argv).toEqual([])
+})

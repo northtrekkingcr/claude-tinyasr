@@ -42,6 +42,7 @@ Tested on openSUSE Tumbleweed with KDE's Konsole. Mac support is new and has not
 | Start or stop recording | **Alt+Z** (**Option+Z** on a Mac) or `/dictate` |
 | Record in another language for the rest of the session | `/dictate es`, `en`, `it` or `pt` |
 | Change the default language | the "Dictation language" option in `/config` |
+| Change the shortcut | the "Dictation shortcut" option in `/config`: Alt with Z, X, Q, A or S |
 
 `/dictar` works too. A recording stops by itself after 10 minutes.
 
@@ -49,7 +50,7 @@ English and Spanish are the languages we have tried. Italian and Portuguese come
 
 ## Problems
 
-- **Alt+Z does nothing:** your terminal or desktop may be using that shortcut. Use `/dictate`, or change `key: 'z'` in `hooks/register.ts` in your own copy.
+- **Alt+Z does nothing:** your terminal, desktop or another program may be using that shortcut. Choose another letter in the "Dictation shortcut" option in `/config` and restart Claude Code, or use `/dictate`.
 - **"No sound from the microphone" on a Mac:** in System Settings → Privacy & Security → Microphone, allow your terminal app, then restart it.
 - **"No sound from the microphone" on Windows:** in Settings → Privacy & security → Microphone, turn on "Let desktop apps access your microphone".
 - **"The Python packages do not load" on Windows:** install the [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and run `/dictate setup` again.

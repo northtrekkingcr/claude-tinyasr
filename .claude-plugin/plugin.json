@@ -30,6 +30,19 @@
         "pt"
       ],
       "default": "en"
+    },
+    "shortcut": {
+      "type": "string",
+      "title": "Dictation shortcut",
+      "description": "The letter to press with Alt (Option on a Mac). Change it if another program already uses Alt+Z",
+      "options": [
+        "z",
+        "x",
+        "q",
+        "a",
+        "s"
+      ],
+      "default": "z"
     }
   }
 }
