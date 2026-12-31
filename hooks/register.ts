@@ -5,7 +5,7 @@ type Language = (typeof LANGUAGES)[number]
 
 const english = {
   opening: 'Opening the microphone…',
-  recording: '● Recording · Alt+{key} to finish',
+  recording: '● Recording · Alt+{key} or /dictate to finish',
   noSound: 'No sound from the microphone. On a Mac: System Settings → Privacy & Security → Microphone, allow your terminal and restart it',
   noSoundWindows: 'No sound from the microphone. In Settings → Privacy & security → Microphone, let desktop apps use it',
   transcribing: 'Transcribing…',
@@ -19,7 +19,7 @@ const english = {
 }
 const spanish: typeof english = {
   opening: 'Abriendo el micrófono…',
-  recording: '● Grabando · Alt+{key} para terminar',
+  recording: '● Grabando · Alt+{key} o /dictate para terminar',
   noSound: 'No llega sonido del micrófono. En Mac: Ajustes del Sistema → Privacidad y seguridad → Micrófono, permita su terminal y reiníciela',
   noSoundWindows: 'No llega sonido del micrófono. En Configuración → Privacidad y seguridad → Micrófono, permita que las aplicaciones de escritorio lo usen',
   transcribing: 'Transcribiendo…',
@@ -99,10 +99,19 @@ const record = async ($: EngineInterface) => {
 const stop = async ($: EngineInterface) => {
   phase = 'transcribing'
   $.ui.status(words().transcribing)
+  let problem = ''
   try {
-    await $.process.run(script($, 'dictate', 'stop'))
+    const { exitCode, stderr } = await $.process.run(script($, 'dictate', 'stop'))
+    if (exitCode !== 0) problem = stderr.trim().slice(-300) || `exit code ${exitCode}`
   } catch (error) {
-    $.ui.toast(`${words().failed}: ${String(error)}`)
+    problem = String(error)
+  }
+  if (!problem) return
+  $.ui.toast(`${words().failed}: ${problem}`)
+  // Still recording: let the user try again.
+  if (phase === 'transcribing') {
+    phase = 'recording'
+    $.ui.status(`${withKey(words().recording)} (${language})`)
   }
 }
 

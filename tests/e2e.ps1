@@ -89,6 +89,19 @@ class RawInputStream:
   $job.Kill(); Start-Sleep -Seconds 2
   Check 'closes the microphone when killed' (Get-Recorders) 0
 
+  # What closing the terminal does: Claude Code goes, the script stays.
+  $claude = New-Object Diagnostics.ProcessStartInfo 'powershell.exe',
+    "-NoProfile -Command `"& powershell.exe -NoProfile -ExecutionPolicy Bypass -File '$dictate' record $Language`""
+  $claude.UseShellExecute = $false
+  $claude.CreateNoWindow = $true
+  $claude.RedirectStandardOutput = $true
+  $claude.RedirectStandardError = $true
+  $job = [Diagnostics.Process]::Start($claude)
+  Check 'opens the microphone' $job.StandardError.ReadLine() 'recording'
+  Check 'is recording' ((Get-Recorders) -gt 0) $true
+  $job.Kill(); Start-Sleep -Seconds 2
+  Check 'closes the microphone when Claude Code is closed' (Get-Recorders) 0
+
   # Accents must survive the way from Python to Claude Code.
   $module = "$env:XDG_DATA_HOME\claude-tinyasr\tinyasr.py"
   Move-Item $module "$module.real"
