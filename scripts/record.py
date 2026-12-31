@@ -36,14 +36,34 @@ if sys.platform == "win32":
         raise ctypes.WinError(ctypes.get_last_error())
     if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
         sys.exit(5)
-    # Not getppid(): in a venv that is the launcher, which outlives the script.
-    parent = kernel.OpenProcess(SYNCHRONIZE, False, int(sys.argv[3]))
-    if not parent:
-        raise ctypes.WinError(ctypes.get_last_error())
+
+    class Process(ctypes.Structure):  # PROCESSENTRY32W
+        _fields_ = [
+            ("size", wintypes.DWORD), ("usage", wintypes.DWORD), ("pid", wintypes.DWORD),
+            ("heap", ctypes.c_size_t), ("module", wintypes.DWORD), ("threads", wintypes.DWORD),
+            ("parent", wintypes.DWORD), ("priority", wintypes.LONG), ("flags", wintypes.DWORD),
+            ("name", wintypes.WCHAR * 260)]
+
+    def parent_of(pid):
+        kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        snapshot = wintypes.HANDLE(kernel.CreateToolhelp32Snapshot(2, 0))
+        entry = Process(size=ctypes.sizeof(Process))
+        more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more and entry.pid != pid:
+            more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+        kernel.CloseHandle(snapshot)
+        return entry.parent if more else 0
+
+    # The script and the Claude Code that started it: on Windows the script goes
+    # on when Claude Code is closed. Not getppid(), which in a venv is a launcher.
+    script = int(sys.argv[3])
+    owners = [kernel.OpenProcess(SYNCHRONIZE, False, pid) for pid in (script, parent_of(script))]
+    if not all(owners):
+        sys.exit("the program that asked for the recording is gone")
 
     def wait():
-        handles = (wintypes.HANDLE * 2)(stop, parent)
-        kernel.WaitForMultipleObjects(2, handles, False, int(limit * 1000))
+        handles = (wintypes.HANDLE * 3)(stop, *owners)
+        kernel.WaitForMultipleObjects(3, handles, False, int(limit * 1000))
 else:
     parent = os.getppid()
     ended = threading.Event()

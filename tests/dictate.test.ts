@@ -2,12 +2,12 @@ import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 // Stands for the engine: a recording that says `text` and ends with `code`.
-const engine = (on: On, text: string, code: number) => {
+const engine = (on: On, text: string, code: number, isSpawned = true) => {
   const seen = { argv: [] as (readonly string[])[], fills: [] as string[], toasts: [] as string[] }
   let end = () => {}
   const ended = new Promise<void>(resolve => { end = resolve })
 
-  on('process.spawn', async function* (_, e) {
+  if (isSpawned) on('process.spawn', async function* (_, e) {
     seen.argv.push(e.argv.slice(2))
     if (text) yield { stream: 'stdout' as const, text }
     return { value: { code, signal: null } }
@@ -98,4 +98,31 @@ test('on Windows it runs the PowerShell script', async ($, on) => {
   await $.command.run(dictate('setup'))
   expect(argv[0]).toBe('powershell.exe')
   expect(argv[argv.length - 1]).toContain('scripts/setup.ps1')
+})
+
+test('the second /dictate ends the recording', async ($, on) => {
+  const { seen, ended } = engine(on, '', 0, false)
+  const runs: string[] = []
+  let finish = () => {}
+  const finished = new Promise<void>(resolve => { finish = resolve })
+  let open = () => {}
+  const opened = new Promise<void>(resolve => { open = resolve })
+  on('process.spawn', async function* () {
+    yield { stream: 'stderr' as const, text: 'recording\n' }
+    open()
+    await finished
+    yield { stream: 'stdout' as const, text: 'Hello.\n' }
+    return { value: { code: 0, signal: null } }
+  })
+  on('process.run', (_, e) => {
+    runs.push(e.argv[e.argv.length - 1])
+    finish()
+    return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
+  })
+  await $.command.run(dictate('en'))
+  await opened
+  await $.command.run(dictate(''))
+  await ended
+  expect(runs).toEqual(['stop'])
+  expect(seen.fills).toEqual(['insert:Hello. '])
 })
