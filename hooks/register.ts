@@ -123,7 +123,7 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     const { platform } = await $.session.info()
     isMac = platform === 'macos'
-    isWindows = platform === 'windows'
+    isWindows = platform.startsWith('win')
     await $.command.register({
       name: 'dictate',
       aliases: ['dictar'],
