@@ -115,7 +115,7 @@ test('the second /dictate ends the recording', async ($, on) => {
     return { value: { code: 0, signal: null } }
   })
   on('process.run', (_, e) => {
-    runs.push(e.argv[e.argv.length - 1])
+    runs.push(e.argv[e.argv.length - 1] ?? '')
     finish()
     return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
   })
