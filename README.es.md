@@ -42,6 +42,7 @@ Probado en openSUSE Tumbleweed con Konsole, de KDE. La compatibilidad con Mac es
 | Iniciar o detener la grabación | **Alt+Z** (**Option+Z** en Mac) o `/dictar` |
 | Grabar en otro idioma por el resto de la sesión | `/dictar es`, `en`, `it` o `pt` |
 | Cambiar el idioma predeterminado | la opción "Dictation language" en `/config` |
+| Cambiar el atajo | la opción "Dictation shortcut" en `/config`: Alt con Z, X, Q, A o S |
 
 `/dictate` y `/dictar` hacen lo mismo. Una grabación se detiene sola a los 10 minutos.
 
@@ -49,7 +50,7 @@ Hemos probado español e inglés. El italiano y el portugués vienen en el mismo
 
 ## Problemas
 
-- **Alt+Z no hace nada:** puede que su terminal o escritorio ya use ese atajo. Use `/dictar`, o cambie `key: 'z'` en `hooks/register.ts` en su propia copia.
+- **Alt+Z no hace nada:** puede que su terminal, su escritorio u otro programa ya use ese atajo. Elija otra letra en la opción "Dictation shortcut" en `/config` y reinicie Claude Code, o use `/dictar`.
 - **"No llega sonido del micrófono" en Mac:** en Ajustes del Sistema → Privacidad y seguridad → Micrófono, permita su terminal y reiníciela.
 - **"No llega sonido del micrófono" en Windows:** en Configuración → Privacidad y seguridad → Micrófono, active "Permitir que las aplicaciones de escritorio accedan al micrófono".
 - **"The Python packages do not load" en Windows:** instale [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) y ejecute `/dictate setup` otra vez.
