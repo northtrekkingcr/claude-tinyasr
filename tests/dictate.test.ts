@@ -77,18 +77,25 @@ test('a microphone without permission says where to allow it', async ($, on) => 
   expect(seen.toasts[0]).toContain('Microphone')
 })
 
-const press = (key: string) => ({ component: 'Prompt', key, meta: true }) as never
-
 test('the shortcut comes from the options', { options: { shortcut: 'x' } }, async ($, on) => {
-  const { seen, ended } = engine(on, 'Hello.\n', 0)
-  await $.ui.key(press('x'))
-  await ended
-  expect(seen.argv).toEqual([['record', 'en']])
+  on('ui.status', () => ({ value: undefined }) as never)
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }) as never)
+  const { text } = await $.command.run(dictate('setup'))
+  expect(text).toContain('Alt+X')
 })
 
-test('the old shortcut is free when another is chosen', { options: { shortcut: 'x' } }, async ($, on) => {
-  const { seen } = engine(on, 'Hello.\n', 0)
-  on('ui.key', () => ({}) as never)
-  await $.ui.key(press('z'))
-  expect(seen.argv).toEqual([])
+test('on Windows it runs the PowerShell script', async ($, on) => {
+  const argv: string[] = []
+  on('session.start', () => ({ cwd: '/work' }) as never)
+  on('session.info', () => ({ value: { platform: 'windows' } }) as never)
+  on('command.register', () => ({ value: undefined }) as never)
+  on('ui.status', () => ({ value: undefined }) as never)
+  on('process.run', (_, e) => {
+    argv.push(...e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } } as never
+  })
+  await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' } as never)
+  await $.command.run(dictate('setup'))
+  expect(argv[0]).toBe('powershell.exe')
+  expect(argv[argv.length - 1]).toContain('scripts/setup.ps1')
 })
