@@ -7,6 +7,7 @@ const english = {
   opening: 'Opening the microphone…',
   recording: '● Recording · Alt+Z to finish',
   noSound: 'No sound from the microphone. On a Mac: System Settings → Privacy & Security → Microphone, allow your terminal and restart it',
+  noSoundWindows: 'No sound from the microphone. In Settings → Privacy & security → Microphone, let desktop apps use it',
   transcribing: 'Transcribing…',
   silence: 'No speech heard',
   busy: 'Another session is already recording',
@@ -20,6 +21,7 @@ const spanish: typeof english = {
   opening: 'Abriendo el micrófono…',
   recording: '● Grabando · Alt+Z para terminar',
   noSound: 'No llega sonido del micrófono. En Mac: Ajustes del Sistema → Privacidad y seguridad → Micrófono, permita su terminal y reiníciela',
+  noSoundWindows: 'No llega sonido del micrófono. En Configuración → Privacidad y seguridad → Micrófono, permita que las aplicaciones de escritorio lo usen',
   transcribing: 'Transcribiendo…',
   silence: 'No se oyó nada',
   busy: 'Otra sesión ya está grabando',
@@ -35,8 +37,17 @@ let language: Language = 'en'
 let phase: 'idle' | 'starting' | 'recording' | 'transcribing' | 'installing' = 'idle'
 
 let isMac = false
+let isWindows = false
 
 const words = () => (language === 'es' ? spanish : english)
+// Not bash on Windows: there it can be the one of WSL, another system.
+const script = ($: EngineInterface, name: string, ...args: string[]) =>
+  isWindows
+    ? [
+        'powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-File', `${$.plugin.root}/scripts/${name}.ps1`, ...args,
+      ]
+    : ['bash', `${$.plugin.root}/scripts/${name}.sh`, ...args]
 const toLanguage = (value: unknown) => LANGUAGES.find(one => one === value)
 
 // Lives until the second press ends the recording and the text arrives.
@@ -47,9 +58,7 @@ const record = async ($: EngineInterface) => {
   let problem = ''
 
   try {
-    const child = $.process.spawn({
-      argv: ['bash', `${$.plugin.root}/scripts/dictate.sh`, 'record', language],
-    })
+    const child = $.process.spawn({ argv: script($, 'dictate', 'record', language) })
     let step = await child.next()
     for (; !step.done; step = await child.next()) {
       const piece = step.value
@@ -64,7 +73,7 @@ const record = async ($: EngineInterface) => {
     if (code === 3) $.ui.toast(words().notReady)
     else if (code === 4) $.ui.toast(words().silence)
     else if (code === 5) $.ui.toast(words().busy)
-    else if (code === 6) $.ui.toast(words().noSound, { timeoutMs: 12_000 })
+    else if (code === 6) $.ui.toast(isWindows ? words().noSoundWindows : words().noSound, { timeoutMs: 12_000 })
     else if (code !== 0) $.ui.toast(`${words().failed}: ${problem.trim().slice(-300)}`)
     else {
       const { isFilled } = await $.prompt.fill({ text: `${text.trim()} `, mode: 'insert' })
@@ -83,7 +92,7 @@ const stop = async ($: EngineInterface) => {
   phase = 'transcribing'
   $.ui.status(words().transcribing)
   try {
-    await $.process.run(['bash', `${$.plugin.root}/scripts/dictate.sh`, 'stop'])
+    await $.process.run(script($, 'dictate', 'stop'))
   } catch (error) {
     $.ui.toast(`${words().failed}: ${String(error)}`)
   }
@@ -98,10 +107,7 @@ const install = async ($: EngineInterface) => {
   phase = 'installing'
   $.ui.status(words().installing)
   try {
-    const { exitCode, stderr } = await $.process.run(
-      ['bash', `${$.plugin.root}/scripts/setup.sh`],
-      { timeoutMs: 600_000 },
-    )
+    const { exitCode, stderr } = await $.process.run(script($, 'setup'), { timeoutMs: 600_000 })
     return exitCode === 0 ? words().installed : `${words().failed}: ${stderr.trim().slice(-600)}`
   } catch (error) {
     return `${words().failed}: ${String(error)}`
@@ -115,7 +121,9 @@ export const register: Register = (on, options) => {
   language = toLanguage(options.language) ?? 'en'
 
   on('session.start', async ($, e, next) => {
-    isMac = (await $.session.info()).platform === 'macos'
+    const { platform } = await $.session.info()
+    isMac = platform === 'macos'
+    isWindows = platform === 'windows'
     await $.command.register({
       name: 'dictate',
       aliases: ['dictar'],

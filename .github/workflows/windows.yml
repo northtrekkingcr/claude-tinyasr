@@ -1,0 +1,27 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Make a recording
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono
+          $voice.SetOutputToWaveFile("$pwd\speech.wav", $format)
+          $voice.Speak('I would like to have potatoes and carrots for dinner.')
+          $voice.Dispose()
+      - run: tests\e2e.ps1 speech.wav en potatoes
+        shell: powershell
